@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>변신 | 플레이 가능한 초안</title>
+<style>
+:root{color-scheme:dark;--ink:#f5e8cf;--muted:#c1b295;--accent:#ebbb76;--line:#665342;--panel:#241d18;--dark:#17130f}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 75% 5%,#38261e 0%,var(--dark) 62%) fixed;color:var(--ink);font-family:system-ui,sans-serif;line-height:1.65}
+main,.masthead,footer{width:min(1040px,calc(100% - 40px));margin:auto}
+.masthead,footer{display:flex;justify-content:space-between;gap:12px;padding:20px 0;color:var(--muted);font-size:.83rem;letter-spacing:.04em}
+.masthead{border-bottom:1px solid var(--line)}
+.intro{padding:36px 0 27px}
+.eyebrow{color:var(--accent);font-size:.8rem;letter-spacing:.18em}
+h1,h2{font-family:"Batang","Songti SC",serif;line-height:1.2;margin:.28em 0}
+h1{font-size:clamp(3rem,10vw,6.5rem);font-weight:500}
+h2{font-size:clamp(1.5rem,6vw,2.45rem)}
+p{margin:.65em 0}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #ffcc89;outline-offset:3px}
+.chapters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.chapters button,.action,.card,.move{border:1px solid var(--line);background:#30251d;border-radius:5px;padding:9px 13px}
+.chapters button[aria-pressed=true],.card[aria-pressed=true]{background:var(--accent);color:#21160e;border-color:var(--accent)}
+.screen{padding:clamp(15px,4vw,32px);border:1px solid var(--line);background:var(--panel);border-radius:8px;min-height:420px}
+.layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(18px,4vw,40px);align-items:start}
+.actions,.controls{display:flex;flex-wrap:wrap;gap:7px;margin-top:13px}
+.cards{display:grid;gap:7px;margin:0}
+.card{text-align:left}
+.action.primary{background:var(--accent);color:#21160e;border-color:var(--accent)}
+button:disabled{opacity:.52;cursor:default}
+.note,.legend{color:var(--muted);font-size:.88rem}
+.status{min-height:3em;color:#ffd096}
+fieldset{border:1px solid var(--line);padding:10px;margin:10px 0}
+fieldset label{display:block;margin:5px 0}
+.board{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:2px;background:#1b1511;border:1px solid var(--line);padding:6px;border-radius:6px}
+.cell{aspect-ratio:1;display:grid;place-items:center;background:#614936;color:#fff0d6;font-size:clamp(.65rem,2.4vw,1.1rem);font-weight:700}
+.wall{background:#30251d}
+.furniture{background:#382a21}
+.goal{background:#35503e}
+.threat{box-shadow:inset 0 0 0 2px #ff9e82;color:#ffd1c3}
+.player{background:#f0c787;color:#20160c}
+.father{background:#913f34;color:white}
+.room{position:relative;border:1px solid var(--line);aspect-ratio:6/5;background:#17120f}
+.room svg{width:100%;height:100%;position:absolute;inset:0}
+.sliders label{display:grid;grid-template-columns:1fr 2fr;gap:10px;margin:10px 0}
+input[type=range]{width:100%;accent-color:var(--accent)}
+a{color:var(--accent)}
+@media(max-width:690px){.layout{grid-template-columns:1fr}.masthead,footer{font-size:.73rem}.intro{padding-top:22px}}
+</style>
+<script type="module">
+const map = [
+  "#########",
+  "#S..X...#",
+  "#.#...#.#",
+  "#...X...#",
+  "#.#...#.#",
+  "#......G#",
+  "#########",
+];
+
+const route = [
+  [3, 2], [3, 3], [3, 4], [3, 5], [4, 5],
+  [5, 5], [6, 5], [5, 5], [5, 4], [5, 3],
+  [5, 2], [4, 2],
+];
+const directions = {
+  w: [0, -1], a: [-1, 0], s: [0, 1], d: [1, 0], wait: [0, 0],
+};
+const start = { x: 1, y: 1, turn: 0 };
+const fatherAt = turn => route[(turn + 9) % route.length];
+const same = (x, y, point) => x === point[0] && y === point[1];
+
+function advance(state, action) {
+  const [dx, dy] = directions[action];
+  const x = state.x + dx;
+  const y = state.y + dy;
+  const tile = map[y]?.[x];
+  const turn = state.turn + 1;
+  if (!tile || tile === "#" || tile === "X") return { error: "가구나 벽이 가로막고 있다." };
+  if (same(x, y, fatherAt(turn)) ||
+      (same(x, y, fatherAt(state.turn)) && same(state.x, state.y, fatherAt(turn)))) {
+    return { error: "그대로 움직이면 아버지와 마주친다. 다른 칸으로 가거나 기다려 보자." };
+  }
+  return { state: { x, y, turn }, won: tile === "G" };
+}
+
+const evidence = [
+  ["milk", "우유가 거의 그대로 남아 있었다."],
+  ["food", "나중에 내놓은 음식 중 일부가 줄어 있었다."],
+  ["taste", "그레고르는 우유를 맛보고는 몸을 돌렸다."],
+  ["habit", "그레고르는 예전에 우유를 좋아했다."],
+];
+
+function judge(answer, selected) {
+  if (!answer) return "먼저 결론을 고르세요.";
+  if (selected.size !== 2) return "그레테가 그날 확인할 수 있었던 흔적을 두 개 고르세요.";
+  if (answer !== "difference") return "두 끼에서 음식이 남은 모습이 서로 달랐어요. 그 차이로 어디까지 말할 수 있을까요?";
+  if (selected.has("taste")) return "우유를 맛본 것은 그레고르예요. 그레테가 돌아와서 무엇을 확인할 수 있었을까요?";
+  if (!selected.has("milk") || !selected.has("food")) return "예전의 입맛은 배경 정보예요. 그날 두 끼의 그릇을 비교해 보세요.";
+  return null;
+}
+
+const scene = document.querySelector("#scene");
+const tabs = [...document.querySelectorAll("[data-scene]")];
+let active = 0;
+let handleMove = null;
+
+function openScene(index, focus = false) {
+  active = index;
+  handleMove = null;
+  tabs.forEach((tab, i) => tab.setAttribute("aria-pressed", String(i === index)));
+  [openFood, openRoom, openHall][index]();
+  if (focus) scene.querySelector("h2").focus();
+}
+
+tabs.forEach((tab, index) => tab.addEventListener("click", () => openScene(index, true)));
+
+function openFood() {
+  scene.innerHTML = `
+    <div class="layout">
+      <div><h2 id="scene-title" tabindex="-1">음식이 놓인 방</h2>
+        <p>그레테가 우유를 놓고 나갔다. 예전에는 좋아하던 음식이었다. 그레고르는 그릇에 입을 대었다가 물러났다. 나중에 그레테는 여러 가지 음식을 다시 가져왔다.</p>
+        <p class="note">그레테는 그레고르의 생각을 들을 수 없다. 방에 돌아온 그레테가 확인할 수 있는 흔적을 찾아보자.</p>
+        <button class="action" id="hint" type="button">힌트</button>
+        <p id="hint-text" class="note" aria-live="polite"></p>
+      </div>
+      <form>
+        <fieldset><legend>그레테가 내릴 수 있는 결론</legend>
+        <label><input type="radio" name="answer" value="same"> 전과 같은 음식을 좋아한다.</label>
+        <label><input type="radio" name="answer" value="difference"> 예전과 다른 음식에 손이 간 듯하다.</label>
+        <label><input type="radio" name="answer" value="none"> 그날은 아무 음식에도 손대지 않았다.</label>
+        </fieldset>
+        <fieldset><legend>그날 그레테가 확인할 수 있었던 흔적 두 개</legend>
+          <div class="cards">${evidence.map(([id, label]) => `<button type="button" class="card" data-evidence="${id}" aria-pressed="false">${label}</button>`).join("")}</div>
+        </fieldset>
+        <button class="action primary" type="submit">결론과 근거 제출</button>
+        <p class="status" aria-live="polite"></p>
+        <button class="action" type="button" id="next" hidden>벽에 걸린 그림으로</button>
+      </form>
+    </div>`;
+  const selected = new Set();
+  const status = scene.querySelector(".status");
+  const next = scene.querySelector("#next");
+  const form = scene.querySelector("form");
+  const hints = ["그레테가 자리를 비운 동안 직접 볼 수 없었던 일을 찾아보세요.", "두 끼 뒤에 남은 양을 비교해 보세요."];
+  let hintIndex = 0;
+  scene.querySelector("#hint").addEventListener("click", event => {
+    scene.querySelector("#hint-text").textContent = hints[hintIndex++];
+    event.currentTarget.disabled = hintIndex === hints.length;
+  });
+  form.addEventListener("change", () => { status.textContent = ""; next.hidden = true; });
+  scene.querySelectorAll("[data-evidence]").forEach(button => button.addEventListener("click", () => {
+    const id = button.dataset.evidence;
+    if (selected.has(id)) selected.delete(id);
+    else selected.add(id);
+    button.setAttribute("aria-pressed", String(selected.has(id)));
+    status.textContent = "";
+    next.hidden = true;
+  }));
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    const error = judge(new FormData(form).get("answer"), selected);
+    status.textContent = error ?? "그레테가 본 두 그릇이 변화의 근거다. 그녀는 그레고르가 이제 무엇을 먹을 수 있는지 살피고 있었다.";
+    next.hidden = Boolean(error);
+  });
+  next.addEventListener("click", () => openScene(1, true));
+}
+
+function openRoom() {
+  scene.innerHTML = `
+    <div class="layout">
+      <div><h2 id="scene-title" tabindex="-1">벽에 걸린 그림</h2>
+      <p>어머니와 그레테가 가구를 옮기기 시작했다. 빈 바닥에서는 기어 다니기 편하다. 그레고르는 벽에 걸린 그림만큼은 남겨두고 싶었다.</p>
+      <p>두 평면도의 <strong>창과 문</strong>이 서로 겹치도록 붉은 그림을 움직이세요.</p>
+      <div class="sliders">
+        <label>가로 이동 <input type="range" id="room-x" min="-48" max="48" step="2" value="32"></label>
+        <label>세로 이동 <input type="range" id="room-y" min="-48" max="48" step="2" value="-24"></label>
+      </div>
+      <div class="actions">
+        <button class="action primary" id="align" type="button">배치 확인</button>
+        <button class="action" id="room-next" type="button" hidden>아버지의 귀가로</button>
+      </div>
+      <p class="status" aria-live="polite"></p>
+      </div>
+      <div>
+        <div class="room" role="img" aria-label="가구가 있는 황금빛 방과 가구를 옮기기 시작한 붉은 방의 평면도">
+          <svg viewBox="0 0 240 200" aria-hidden="true">
+            <g fill="none" stroke="#ebbb76" stroke-width="3">
+              <path d="M42 30H198V166H174 M147 166H42Z M81 30H127" />
+              <path d="M81 25H127 M147 166H174" stroke-dasharray="4 3"/>
+              <rect x="56" y="49" width="41" height="67" rx="4" fill="#493c31"/>
+              <rect x="121" y="99" width="44" height="29" rx="3" fill="#493c31"/>
+              <rect x="157" y="40" width="24" height="13" rx="1"/>
+            </g>
+            <g id="overlay" fill="none" stroke="#f78975" stroke-width="2" opacity=".88">
+              <path d="M42 30H198V166H174 M147 166H42Z M81 30H127"/>
+              <path d="M81 25H127 M147 166H174" stroke-dasharray="4 3"/>
+              <rect x="157" y="40" width="24" height="13" rx="1"/>
+              <path d="M61 143H136V81" stroke-dasharray="4 4"/>
+            </g>
+          </svg>
+        </div>
+        <p class="legend">황금빛은 이전 배치 · 붉은빛은 가구 이동 중의 배치</p>
+      </div>
+    </div>`;
+  const x = scene.querySelector("#room-x");
+  const y = scene.querySelector("#room-y");
+  const status = scene.querySelector(".status");
+  const next = scene.querySelector("#room-next");
+  function update() {
+    scene.querySelector("#overlay").setAttribute("transform", `translate(${x.value} ${y.value})`);
+    status.textContent = "";
+    next.hidden = true;
+  }
+  x.addEventListener("input", update);
+  y.addEventListener("input", update);
+  update();
+  scene.querySelector("#align").addEventListener("click", () => {
+    const aligned = Math.abs(Number(x.value)) <= 4 && Math.abs(Number(y.value)) <= 4;
+    status.textContent = aligned
+      ? "바닥에는 새로 길이 났고 벽의 그림은 아직 그 자리에 있다. 그레고르는 그림 쪽으로 몸을 움직였다."
+      : "창과 문이 동시에 맞도록 두 방향을 조금씩 옮겨 보세요.";
+    next.hidden = !aligned;
+  });
+  next.addEventListener("click", () => openScene(2, true));
+}
+
+function openHall() {
+  scene.innerHTML = `
+    <div class="layout">
+      <div>
+        <h2 id="scene-title" tabindex="-1">아버지의 귀가</h2>
+        <p>어머니가 쓰러진 뒤 아버지가 돌아왔다. 그레고르는 자기 방으로 돌아가고 싶다.</p>
+        <p>한 번 움직일 때마다 아버지도 한 칸 움직입니다. 테두리가 표시된 칸은 아버지의 다음 위치입니다.</p>
+        <p class="note">WASD 또는 방향키로 이동 · 스페이스로 대기 · Z로 되돌리기</p>
+        <div class="controls" aria-label="이동 조작">
+          <button class="move" data-move="w" aria-label="위">↑</button>
+          <button class="move" data-move="a" aria-label="왼쪽">←</button>
+          <button class="move" data-move="s" aria-label="아래">↓</button>
+          <button class="move" data-move="d" aria-label="오른쪽">→</button>
+          <button class="move" data-move="wait">대기</button>
+        </div>
+        <div class="actions">
+          <button class="action" id="undo">한 수 되돌리기</button>
+          <button class="action" id="reset">처음 위치로</button>
+        </div>
+        <p class="status" aria-live="polite"></p>
+      </div>
+      <div>
+        <div class="board" role="img" style="--cols:${map[0].length}"></div>
+        <p class="legend">그 = 그레고르 · 아 = 아버지 · × = 아버지의 다음 칸 · 문 = 그레고르의 방</p>
+        <p id="turn" class="legend"></p>
+      </div>
+    </div>`;
+  const history = [start];
+  let won = false;
+  const board = scene.querySelector(".board");
+  const status = scene.querySelector(".status");
+  const undo = scene.querySelector("#undo");
+
+  function render() {
+    const state = history.at(-1);
+    const [fx, fy] = fatherAt(state.turn);
+    const [nx, ny] = fatherAt(state.turn + 1);
+    board.setAttribute("aria-label", `그레고르 ${state.x + 1}열 ${state.y + 1}행, 아버지 ${fx + 1}열 ${fy + 1}행, 다음 위치 ${nx + 1}열 ${ny + 1}행`);
+    board.innerHTML = map.flatMap((line, y) => [...line].map((tile, x) => {
+      const classes = ["cell"];
+      let label = "";
+      if (tile === "#") classes.push("wall");
+      if (tile === "X") classes.push("furniture");
+      if (tile === "G") { classes.push("goal"); label = "문"; }
+      if (x === nx && y === ny) { classes.push("threat"); label = "×"; }
+      if (x === fx && y === fy) { classes.push("father"); label = "아"; }
+      if (x === state.x && y === state.y) { classes.push("player"); label = "그"; }
+      return `<span class="${classes.join(" ")}">${label}</span>`;
+    })).join("");
+    scene.querySelector("#turn").textContent = `경과 턴 ${state.turn}`;
+    undo.disabled = history.length < 2;
+    scene.querySelectorAll("[data-move]").forEach(button => { button.disabled = won; });
+  }
+
+  function revert() {
+    if (history.length < 2) return;
+    history.pop();
+    won = false;
+    status.textContent = "한 수 전으로 돌아갔다.";
+    render();
+  }
+
+  handleMove = action => {
+    if (action === "undo") return revert();
+    if (won) return;
+    const result = advance(history.at(-1), action);
+    if (result.error) { status.textContent = result.error; return; }
+    history.push(result.state);
+    won = result.won;
+    status.textContent = won
+      ? "방으로 돌아갈 길이 보였다. 그때 아버지가 던진 사과 하나가 그레고르의 등에 박혔다. 그레고르는 상처를 입은 채 방으로 돌아갔다."
+      : "";
+    render();
+  };
+  undo.addEventListener("click", revert);
+  scene.querySelector("#reset").addEventListener("click", () => {
+    history.length = 1;
+    won = false;
+    status.textContent = "";
+    render();
+  });
+  scene.querySelectorAll("[data-move]").forEach(button => {
+    button.addEventListener("click", () => handleMove(button.dataset.move));
+  });
+  render();
+}
+
+document.addEventListener("keydown", event => {
+  if (active !== 2 || !handleMove || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.target.matches("input, textarea, select") || (event.key === " " && event.target.closest("button"))) return;
+  const aliases = { ArrowUp: "w", ArrowLeft: "a", ArrowDown: "s", ArrowRight: "d", " ": "wait", z: "undo" };
+  const action = aliases[event.key] ?? event.key.toLowerCase();
+  if (!Object.hasOwn(directions, action) && action !== "undo") return;
+  event.preventDefault();
+  if (!event.repeat) handleMove(action);
+});
+
+openScene(0);
+</script>
+</head>
+<body>
+<header class="masthead"><span>프란츠 카프카 · 변신</span><span>플레이 가능한 초안</span></header>
+<main>
+<section class="intro">
+  <p class="eyebrow">잠자 가족의 집</p>
+  <h1>변신</h1>
+  <p>그레고르 잠자의 방에는 아직 어제의 물건들이 놓여 있다.</p>
+</section>
+<nav class="chapters" aria-label="장면 선택">
+  <button type="button" data-scene="0" aria-pressed="true">음식이 놓인 방</button>
+  <button type="button" data-scene="1" aria-pressed="false">벽에 걸린 그림</button>
+  <button type="button" data-scene="2" aria-pressed="false">아버지의 귀가</button>
+</nav>
+<section id="scene" class="screen" aria-labelledby="scene-title"></section>
+</main>
+<footer><a href="https://www.gutenberg.org/ebooks/22367">카프카의 독일어 원전</a><span>게임 속 평면도와 규칙은 창작입니다.</span></footer>
+</body>
+</html>
